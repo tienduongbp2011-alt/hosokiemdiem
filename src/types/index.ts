@@ -473,7 +473,7 @@ export interface VotingCandidate {
   name: string;
   position: string; // e.g., P.BTĐU, ĐUV-BTCB, P.BTCB, CUV, ĐV (for Mẫu 5)
   selfRatingShort: ShortRating | '';
-  group?: 'branch' | 'ubkt'; // Dùng khi bỏ phiếu gộp 4 Chi bộ (+ UBKT) trong cùng 1 phiếu Mẫu 4
+  group?: 'branch' | 'ubkt' | 'bch' | 'party'; // Dùng để phân nhóm tập thể trên phiếu Mẫu 4 (4 Chi bộ, UBKT, BCH Đảng uỷ, Đảng bộ)
 }
 
 export interface VotingVoter {
@@ -529,14 +529,19 @@ export function isMultiBranchCollectiveSession(
   if (session.template !== 'mau4') return false;
   const branchTagged = session.candidates.filter((c) => c.group === 'branch');
   if (branchTagged.length >= 2) return true;
-  return session.candidates.length >= 2;
+  const branchNamed = session.candidates.filter((c) =>
+    /chi\s*bộ/i.test(c.name)
+  );
+  return branchNamed.length >= 2;
 }
 
 export function hasIndependentUbktRule(session: VotingSession): boolean {
   if (session.template !== 'mau4') return false;
   const hasBranch = session.candidates.some((c) => c.group === 'branch');
-  const hasUbkt = session.candidates.some((c) => c.group === 'ubkt');
-  return hasBranch && hasUbkt && session.maxHtxsnvPercent >= 40;
+  const hasOtherCollective = session.candidates.some(
+    (c) => c.group === 'ubkt' || c.group === 'bch' || c.group === 'party'
+  );
+  return hasBranch && hasOtherCollective && session.maxHtxsnvPercent >= 40;
 }
 
 export interface BranchRankingItem {

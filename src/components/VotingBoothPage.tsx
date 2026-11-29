@@ -606,11 +606,13 @@ export const VotingBoothPage: React.FC<VotingBoothPageProps> = ({
                           </td>
                           <td className="font-bold text-[#261617]">
                             <span>{cand.name}</span>
-                            {ubktIndependent && cand.group === 'ubkt' && (
-                              <span className="ml-2 text-xs font-normal italic text-[#6b0b12]">
-                                (Đánh giá độc lập)
-                              </span>
-                            )}
+                            {ubktIndependent &&
+                              cand.group &&
+                              cand.group !== 'branch' && (
+                                <span className="ml-2 text-xs font-normal italic text-[#6b0b12]">
+                                  (Đánh giá độc lập)
+                                </span>
+                              )}
                           </td>
                           {activeSession.template === 'mau5' && (
                             <td className="text-center text-[14px]">

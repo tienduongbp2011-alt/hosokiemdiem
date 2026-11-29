@@ -80,7 +80,9 @@ interface VotingManagerPageProps {
 type FormPreset =
   | VotingCategory
   | 'multi_branch_4'
-  | 'multi_branch_4_ubkt';
+  | 'multi_branch_4_ubkt'
+  | 'collective_bch'
+  | 'collective_party_bch';
 
 interface FormPresetMeta {
   label: string;
@@ -102,6 +104,20 @@ const FORM_PRESET_META: Record<FormPreset, FormPresetMeta> = {
     template: 'mau4',
     description:
       'BCH Đảng uỷ bỏ phiếu cùng lúc cho 4 Chi bộ trực thuộc và UBKT Đảng uỷ trong 1 phiếu Mẫu 4 (hỗ trợ giới hạn tối đa 01 Chi bộ HTXSNV và đánh giá UBKT độc lập).',
+    dbCategory: 'collective_party',
+  },
+  collective_bch: {
+    label: 'Xếp loại tập thể BCH Đảng uỷ (Mẫu 4)',
+    template: 'mau4',
+    description:
+      'Biểu quyết đánh giá, xếp loại chất lượng tập thể Ban Chấp hành Đảng uỷ Trường THPT Thanh Hoà theo Mẫu 4.',
+    dbCategory: 'collective_party',
+  },
+  collective_party_bch: {
+    label: 'Xếp loại tập thể Đảng bộ trường & BCH Đảng uỷ (Mẫu 4)',
+    template: 'mau4',
+    description:
+      'Biểu quyết đồng thời tập thể Đảng bộ Trường THPT Thanh Hoà và Tập thể BCH Đảng uỷ trên cùng 1 phiếu Mẫu 4.',
     dbCategory: 'collective_party',
   },
   collective_branch: {
@@ -137,8 +153,10 @@ function getAllowedPresets(
     return [
       'multi_branch_4',
       'multi_branch_4_ubkt',
-      'collective_branch',
+      'collective_bch',
+      'collective_party_bch',
       'collective_party',
+      'collective_branch',
       'collective_ubkt',
       'individual_committee',
       'individual_member',
@@ -148,6 +166,8 @@ function getAllowedPresets(
     return [
       'multi_branch_4',
       'multi_branch_4_ubkt',
+      'collective_bch',
+      'collective_party_bch',
       'collective_party',
       'individual_committee',
     ];
@@ -163,6 +183,14 @@ function detectPresetFromSession(s: VotingSession): FormPreset {
     return s.candidates.some((c) => c.group === 'ubkt')
       ? 'multi_branch_4_ubkt'
       : 'multi_branch_4';
+  }
+  if (
+    s.template === 'mau4' &&
+    s.candidates.some(
+      (c) => c.group === 'bch' || /bch\s*đảng\s*u[ỷy]/i.test(c.name)
+    )
+  ) {
+    return s.candidates.length >= 2 ? 'collective_party_bch' : 'collective_bch';
   }
   return s.category;
 }
@@ -180,6 +208,8 @@ function getDefaultUnitForPreset(
   if (
     preset === 'multi_branch_4' ||
     preset === 'multi_branch_4_ubkt' ||
+    preset === 'collective_bch' ||
+    preset === 'collective_party_bch' ||
     preset === 'collective_party' ||
     preset === 'individual_committee'
   ) {
@@ -201,6 +231,10 @@ function getDefaultTitle(
       return `Biểu quyết xếp loại 4 Chi bộ trực thuộc (Tìm Chi bộ xuất sắc nhất) năm ${year}`;
     case 'multi_branch_4_ubkt':
       return `Biểu quyết xếp loại 4 Chi bộ trực thuộc và UBKT Đảng uỷ năm ${year}`;
+    case 'collective_bch':
+      return `Biểu quyết xếp loại tập thể BCH Đảng uỷ Trường THPT Thanh Hoà năm ${year}`;
+    case 'collective_party_bch':
+      return `Biểu quyết xếp loại tập thể Đảng bộ trường và BCH Đảng uỷ năm ${year}`;
     case 'collective_branch':
       return `Biểu quyết xếp loại tập thể ${unitName} năm ${year}`;
     case 'collective_party':
@@ -296,6 +330,54 @@ function buildAutoCandidatesAndVoters(
         },
       ],
       voters: branchMembers.map(toVoter),
+    };
+  }
+
+  if (preset === 'collective_bch') {
+    return {
+      candidates: [
+        {
+          id: 'cand_bch_dang_uy',
+          stt: 1,
+          name: 'Tập thể BCH Đảng uỷ Trường THPT Thanh Hoà',
+          position: '',
+          selfRatingShort: '',
+          group: 'bch',
+        },
+      ],
+      voters: allIndividuals.map(toVoter),
+    };
+  }
+
+  if (preset === 'collective_party_bch') {
+    const partyCollective = activeDossiers.find(
+      (d) => d.type === 'collective' && d.unitKey === 'dang-bo'
+    );
+    const selfRaw =
+      partyCollective?.branchProposedRating ||
+      partyCollective?.selfProposedRating ||
+      '';
+    return {
+      candidates: [
+        {
+          id: partyCollective?.id ?? 'cand_dang_bo',
+          dossierId: partyCollective?.id,
+          stt: 1,
+          name: 'Đảng bộ Trường THPT Thanh Hoà',
+          position: '',
+          selfRatingShort: selfRaw ? RATING_TO_SHORT[selfRaw] ?? '' : '',
+          group: 'party',
+        },
+        {
+          id: 'cand_bch_dang_uy',
+          stt: 2,
+          name: 'Tập thể BCH Đảng uỷ Trường THPT Thanh Hoà',
+          position: '',
+          selfRatingShort: '',
+          group: 'bch',
+        },
+      ],
+      voters: allIndividuals.map(toVoter),
     };
   }
 
@@ -697,16 +779,27 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
     }
 
     const presetMeta = FORM_PRESET_META[formPreset];
-    const hasBranchAndUbkt =
-      validCandidates.some((c) => c.group === 'branch') &&
-      validCandidates.some((c) => c.group === 'ubkt');
+    const hasBranchGroup = validCandidates.some((c) => c.group === 'branch');
+    const otherIndependentCount = validCandidates.filter(
+      (c) => c.group === 'ubkt' || c.group === 'bch' || c.group === 'party'
+    ).length;
 
     let effectiveMaxPercent = Math.max(
       1,
       Math.min(100, Number(formMaxPercent) || 20)
     );
-    if (hasBranchAndUbkt && formHtxsnvMode !== 'off') {
-      effectiveMaxPercent = formUbktIndependent ? 40 : 20;
+    if (hasBranchGroup && otherIndependentCount > 0 && formHtxsnvMode !== 'off') {
+      effectiveMaxPercent = formUbktIndependent
+        ? Math.min(
+            100,
+            Math.max(
+              40,
+              Math.ceil(
+                ((1 + otherIndependentCount) / validCandidates.length) * 100
+              )
+            )
+          )
+        : 20;
     }
 
     const newId =
@@ -1023,6 +1116,8 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                 </label>
                 {session.type === 'branch' ||
                 isMultiBranchPreset(formPreset) ||
+                formPreset === 'collective_bch' ||
+                formPreset === 'collective_party_bch' ||
                 formPreset === 'collective_party' ||
                 formPreset === 'collective_ubkt' ||
                 formPreset === 'individual_committee' ? (
@@ -1135,7 +1230,9 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                   <strong>tối đa 01 Chi bộ được chọn mức HTXSNV</strong> trên mỗi lá phiếu. Khi chốt phiên, hệ thống tự động xếp hạng 4 Chi bộ theo số phiếu HTXSNV (cảnh báo nếu bằng phiếu hoặc chưa quá bán).
                 </p>
                 {(formPreset === 'multi_branch_4_ubkt' ||
-                  formCandidates.some((c) => c.group === 'ubkt')) &&
+                  formCandidates.some(
+                    (c) => c.group === 'ubkt' || c.group === 'bch'
+                  )) &&
                   formHtxsnvMode !== 'off' && (
                     <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
                       <input
@@ -1149,9 +1246,9 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                         className="mt-0.5 accent-[#8E1018] w-4 h-4"
                       />
                       <span className="text-xs font-bold text-[#261617]">
-                        Chỉ giới hạn tối đa 01 HTXSNV trong nhóm 4 Chi bộ — đánh giá UBKT Đảng uỷ độc lập (khuyên dùng).
+                        Chỉ giới hạn tối đa 01 HTXSNV trong nhóm 4 Chi bộ — đánh giá UBKT / BCH Đảng uỷ độc lập (khuyên dùng).
                         <span className="block font-normal text-[#5c4748]">
-                          Nếu bỏ chọn, cả 5 tập thể (4 Chi bộ + UBKT) sẽ dùng chung giới hạn tối đa 01 mức HTXSNV trên toàn phiếu.
+                          Nếu bỏ chọn, tất cả tập thể trên phiếu sẽ dùng chung giới hạn tối đa 01 mức HTXSNV.
                         </span>
                       </span>
                     </label>
@@ -1174,14 +1271,45 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                     Tự động nạp từ danh sách hồ sơ năm {DEFAULT_YEAR}. Có thể chỉnh sửa tên, mức tự nhận hoặc thêm/bớt dòng.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleAddCandidate}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-[#8E1018] text-[#8E1018] font-bold text-xs hover:bg-[#FBF0C9]"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Thêm dòng
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {FORM_PRESET_META[formPreset].template === 'mau4' &&
+                    (session.type === 'admin' ||
+                      session.unitKey === 'dang-bo') &&
+                    !formCandidates.some(
+                      (c) =>
+                        c.group === 'bch' ||
+                        /bch\s*đảng\s*u[ỷy]/i.test(c.name)
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormCandidates((prev) => [
+                            ...prev,
+                            {
+                              id: 'cand_bch_dang_uy',
+                              stt: prev.length + 1,
+                              name: 'Tập thể BCH Đảng uỷ Trường THPT Thanh Hoà',
+                              position: '',
+                              selfRatingShort: '',
+                              group: 'bch',
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#FDF6DE] border border-[#C8941A] text-[#8E1018] font-bold text-xs hover:bg-[#FBF0C9]"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Thêm Tập thể BCH Đảng uỷ
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={handleAddCandidate}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-[#8E1018] text-[#8E1018] font-bold text-xs hover:bg-[#FBF0C9]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Thêm dòng
+                  </button>
+                </div>
               </div>
 
               <div className="overflow-x-auto">
@@ -1239,7 +1367,8 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                                           ...item,
                                           group: e.target.value as
                                             | 'branch'
-                                            | 'ubkt',
+                                            | 'ubkt'
+                                            | 'bch',
                                         }
                                       : item
                                   )
@@ -1249,6 +1378,7 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                             >
                               <option value="branch">Nhóm 4 Chi bộ</option>
                               <option value="ubkt">UBKT (Độc lập)</option>
+                              <option value="bch">BCH Đảng uỷ (Độc lập)</option>
                             </select>
                           </td>
                         )}
@@ -1523,9 +1653,14 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                           ? s.candidates.some((c) => c.group === 'ubkt')
                             ? 'Mẫu 4 (4 Chi bộ + UBKT)'
                             : 'Mẫu 4 (Gộp 4 Chi bộ)'
-                          : s.template === 'mau4'
-                            ? 'Mẫu 4'
-                            : 'Mẫu 5'}{' '}
+                          : detectPresetFromSession(s) === 'collective_bch'
+                            ? 'Mẫu 4 (BCH Đảng uỷ)'
+                            : detectPresetFromSession(s) ===
+                                'collective_party_bch'
+                              ? 'Mẫu 4 (Đảng bộ & BCH)'
+                              : s.template === 'mau4'
+                                ? 'Mẫu 4'
+                                : 'Mẫu 5'}{' '}
                         · {s.unitName}
                       </span>
                       <span
@@ -2090,7 +2225,8 @@ export const VotingManagerPage: React.FC<VotingManagerPageProps> = ({
                                 </td>
                                 <td className="font-bold text-[#261617]">
                                   {cand.name}
-                                  {cand.group === 'ubkt' &&
+                                  {cand.group &&
+                                    cand.group !== 'branch' &&
                                     hasIndependentUbktRule(selectedSession) && (
                                       <span className="block text-[11px] font-normal text-[#6b0b12]">
                                         (Đánh giá độc lập)
